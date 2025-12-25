@@ -1,0 +1,136 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_CHARACTERS 50
+#define MAX_LINE 100
+#define MAX_LINES_PER_CHAR 30
+#define MAX_TOKEN_LEN 60
+
+// Store blocks as fixed strings
+char block_lines[MAX_CHARACTERS][MAX_LINES_PER_CHAR][MAX_LINE];
+int block_line_counts[MAX_CHARACTERS];
+
+// Read the character block from file into block_lines[i]
+void get_character_block(FILE *fp, const char *key, int index)
+{
+    char line[MAX_LINE];
+    char pattern[100];
+    sprintf(pattern, "TEXT: %s", key);
+
+    int found = 0, line_idx = 0;
+    rewind(fp); // Go to beginning of file
+
+    while (fgets(line, sizeof(line), fp))
+    {
+        if (strncmp(line, "TEXT:", 5) == 0)
+        {
+            if (found)
+                break; // stop when next TEXT: found
+            if (strncmp(line, pattern, strlen(pattern)) == 0)
+            {
+                found = 1;
+            }
+            continue;
+        }
+
+        if (found && line_idx < MAX_LINES_PER_CHAR)
+        {
+            line[strcspn(line, "\r\n")] = '\0'; // strip newline
+            strncpy(block_lines[index][line_idx++], line, MAX_LINE);
+        }
+    }
+
+    if (!found)
+    {
+        strncpy(block_lines[index][0], "[?]", MAX_LINE);
+        line_idx = 1;
+    }
+
+    block_line_counts[index] = line_idx;
+}
+
+int main()
+{
+    char lang[10];
+    char input[MAX_LINE];
+    char tokens[MAX_CHARACTERS][MAX_TOKEN_LEN];
+    FILE *fp = NULL;
+
+    printf("Choose language (english/hindi): ");
+    scanf("%s", lang);
+
+    if (strcmp(lang, "english") == 0)
+        fp = fopen("english.txt", "r");
+    else if (strcmp(lang, "hindi") == 0)
+        fp = fopen("hindi.txt", "r");
+    else
+    {
+        printf("Invalid language.\n");
+        return 1;
+    }
+
+    if (!fp)
+    {
+        perror("Error opening file");
+        return 1;
+    }
+
+    printf("Enter text: ");
+    getchar(); // clear leftover newline
+    fgets(input, sizeof(input), stdin);
+    input[strcspn(input, "\n")] = '\0'; // remove trailing newline
+
+    // Tokenization
+    int token_count = 0;
+    for (int i = 0; i < strlen(input);)
+    {
+        if (input[i] == ':')
+        {
+            int j = i + 1;
+            while (input[j] && input[j] != ':' && (j - i) < MAX_TOKEN_LEN - 1)
+                j++;
+            if (input[j] == ':')
+            {
+                int len = j - i + 1;
+                strncpy(tokens[token_count], &input[i], len);
+                tokens[token_count][len] = '\0';
+                token_count++;
+                i = j + 1;
+                continue;
+            }
+        }
+
+        // Single character fallback
+        tokens[token_count][0] = input[i];
+        tokens[token_count][1] = '\0';
+        token_count++;
+        i++;
+    }
+
+    // Load blocks
+    int max_lines = 0;
+    for (int i = 0; i < token_count; i++)
+    {
+        get_character_block(fp, tokens[i], i);
+        if (block_line_counts[i] > max_lines)
+            max_lines = block_line_counts[i];
+    }
+
+    fclose(fp);
+
+    // Display side-by-side
+    for (int row = 0; row < max_lines; row++)
+    {
+        for (int i = 0; i < token_count; i++)
+        {
+            if (row < block_line_counts[i])
+                printf("%s ", block_lines[i][row]);
+            else
+                printf("      "); // spacing
+        }
+        printf("\n");
+    }
+
+    return 0;
+}
